@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Wildfire Sentinel — Live Node Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root{
+    --navy:#1F2A33; --card:#2A3742; --ember:#E1552F; --ember2:#F2843C;
+    --green:#5E9464; --teal:#3FA7A0; --light:#F6F7F9; --ink:#222A30; --muted:#8A94A0; --line:#E3E7EE;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--light);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;}
+  .wrap{max-width:1040px;margin:0 auto;padding:26px 20px 60px;}
+  header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;border-bottom:3px solid var(--navy);padding-bottom:14px;}
+  h1{margin:0;font-size:24px;color:var(--navy);}
+  .sub{font-size:13px;color:var(--muted);margin-top:3px;}
+  .status{font-size:14px;font-weight:800;padding:8px 16px;border-radius:30px;color:#fff;letter-spacing:.3px;}
+  .status.normal{background:var(--green);}
+  .status.elevated{background:var(--ember2);}
+  .status.alert{background:var(--ember);animation:pulse 1s infinite;}
+  @keyframes pulse{50%{opacity:.6;}}
+  .node{font-size:12px;color:var(--muted);margin-top:4px;}
+  .cards{display:flex;flex-wrap:wrap;gap:12px;margin:20px 0;}
+  .c{flex:1 1 150px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px;box-shadow:0 1px 3px rgba(20,30,50,.05);}
+  .c .lbl{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);font-weight:700;}
+  .c .val{font-size:28px;font-weight:800;color:var(--ink);margin-top:4px;line-height:1;}
+  .c .u{font-size:13px;color:var(--muted);font-weight:600;}
+  .c.hl .val{color:var(--ember);}
+  .panel{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px 18px;box-shadow:0 2px 8px rgba(20,30,50,.05);margin-bottom:18px;}
+  .panel h2{margin:0 0 10px;font-size:15px;color:var(--navy);}
+  table{width:100%;border-collapse:collapse;font-size:13px;}
+  th,td{text-align:right;padding:7px 8px;border-bottom:1px solid var(--line);}
+  th:first-child,td:first-child{text-align:left;}
+  th{color:var(--muted);font-weight:700;font-size:11px;text-transform:uppercase;letter-spacing:.4px;}
+  .controls{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:4px 0 18px;}
+  button{font-size:13px;font-weight:700;border:none;border-radius:8px;padding:9px 16px;cursor:pointer;background:var(--navy);color:#fff;}
+  button.fire{background:var(--ember);}
+  .note{font-size:12px;color:var(--muted);background:#fff;border:1px dashed var(--line);border-radius:10px;padding:10px 14px;}
+  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);margin-right:6px;animation:pulse 1.5s infinite;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Wildfire Sentinel — Live Node Dashboard</h1>
+      <div class="sub"><span class="dot"></span>LIVE (simulated data — demo mode)</div>
+      <div class="node" id="nodeInfo">Node 1 · waiting for data…</div>
+    </div>
+    <div class="status normal" id="statusPill">NORMAL</div>
+  </header>
+
+  <div class="cards">
+    <div class="c hl"><div class="lbl">PM2.5 (smoke)</div><div class="val" id="vPm">–<span class="u"> µg/m³</span></div></div>
+    <div class="c"><div class="lbl">Gas (early signal)</div><div class="val" id="vGas">–<span class="u"> kΩ</span></div></div>
+    <div class="c"><div class="lbl">Temperature</div><div class="val" id="vTemp">–<span class="u"> °C</span></div></div>
+    <div class="c"><div class="lbl">Humidity</div><div class="val" id="vHum">–<span class="u"> %</span></div></div>
+    <div class="c"><div class="lbl">Battery</div><div class="val" id="vBat">–<span class="u"> V</span></div></div>
+  </div>
+
+  <div class="controls">
+    <button class="fire" onclick="injectFire()">🔥 Simulate fire event</button>
+    <button onclick="resetSim()">Reset to normal</button>
+  </div>
+
+  <div class="panel">
+    <h2>PM2.5 vs. Gas over time</h2>
+    <canvas id="chart" height="110"></canvas>
+  </div>
+
+  <div class="panel">
+    <h2>Recent readings</h2>
+    <table>
+      <thead><tr><th>Time</th><th>PM2.5</th><th>PM10</th><th>Gas (kΩ)</th><th>Temp</th><th>Hum</th><th>Batt</th></tr></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+
+  <div class="note">
+    <b>Demo mode:</b> this page is generating fake readings in your node's exact packet format
+    (<code>WS,nodeId,seq,uptime,pm1,pm25,pm10,n03…n100,gas,temp,hum,pres,vbat,flags,recoveries</code>).
+    To go live, replace <code>simulateReading()</code> in the code with a fetch from your gateway
+    (a CSV/JSON endpoint) — the parsing + display logic already works.
+  </div>
+</div>
+
+<script>
+// ---------------------------------------------------------------
+// Parse one packet line in the firmware's CSV format into an object
+// ---------------------------------------------------------------
+function parsePacket(line){
+  const p = line.split(",");
+  if (p[0] !== "WS") return null;
+  return {
+    nodeId:+p[1], seq:+p[2], uptime:+p[3],
+    pm1:+p[4], pm25:+p[5], pm10:+p[6],
+    n03:+p[7], n05:+p[8], n10:+p[9], n25:+p[10], n50:+p[11], n100:+p[12],
+    gas:+p[13], temp:+p[14], hum:+p[15], pres:+p[16], vbat:+p[17],
+    flags:+p[18], recoveries:+p[19]
+  };
+}
+
+// ---------------------------------------------------------------
+// Simple detection: fire = PM2.5 rising AND gas resistance dropping
+// (gas resistance FALLS when combustion gases rise)
+// ---------------------------------------------------------------
+function classify(r){
+  if (r.pm25 > 60 && r.gas < 70) return "alert";
+  if (r.pm25 > 25 || r.gas < 90)  return "elevated";
+  return "normal";
+}
+
+// ---------------------------------------------------------------
+// Chart setup
+// ---------------------------------------------------------------
+const ctx = document.getElementById("chart");
+const chart = new Chart(ctx, {
+  type:"line",
+  data:{ labels:[], datasets:[
+    { label:"PM2.5 (µg/m³)", data:[], borderColor:"#E1552F", backgroundColor:"rgba(225,85,47,.08)", yAxisID:"y", tension:.3, fill:true, pointRadius:0 },
+    { label:"Gas (kΩ)",      data:[], borderColor:"#3FA7A0", backgroundColor:"rgba(63,167,160,.06)", yAxisID:"y1", tension:.3, fill:true, pointRadius:0 }
+  ]},
+  options:{ responsive:true, interaction:{mode:"index",intersect:false},
+    scales:{
+      y:{ position:"left", title:{display:true,text:"PM2.5"}, grid:{color:"#EEF1F5"} },
+      y1:{ position:"right", title:{display:true,text:"Gas kΩ"}, grid:{drawOnChartArea:false} },
+      x:{ grid:{display:false}, ticks:{maxTicksLimit:8} }
+    },
+    plugins:{ legend:{position:"top"} }
+  }
+});
+
+// ---------------------------------------------------------------
+// Fake data generator (REPLACE with real gateway data to go live)
+// ---------------------------------------------------------------
+let seq = 0, fireMode = 0;
+function simulateReading(){
+  seq++;
+  // baseline noise
+  let pm25 = 6 + Math.random()*6;
+  let gas  = 120 + Math.random()*20;
+  let temp = 21 + Math.random()*2;
+  let hum  = 46 + Math.random()*6;
+  // if a "fire" is active, PM climbs and gas drops over several readings
+  if (fireMode > 0){
+    const f = (6 - fireMode); // ramps up
+    pm25 += f*14 + Math.random()*10;
+    gas  -= f*12 + Math.random()*8;
+    temp += f*1.5;
+    hum  -= f*3;
+    fireMode--;
+  }
+  const pm1  = Math.max(0, pm25 - 2 - Math.random()*2);
+  const pm10 = pm25 + 3 + Math.random()*4;
+  const vbat = 3.95 - seq*0.0001;
+  const pres = 1012 + Math.random()*2;
+  const n05=Math.round(pm25*30), n03=Math.round(n05*1.25), n10=Math.round(n05*0.17);
+  return `WS,1,${seq},${seq*60},${pm1.toFixed(0)},${pm25.toFixed(0)},${pm10.toFixed(0)},${n03},${n05},${n10},0,0,0,${gas.toFixed(1)},${temp.toFixed(2)},${hum.toFixed(2)},${pres.toFixed(1)},${vbat.toFixed(2)},0,0`;
+}
+function injectFire(){ fireMode = 5; }
+function resetSim(){ fireMode = 0; }
+
+// ---------------------------------------------------------------
+// Main loop: get a reading, update everything
+// ---------------------------------------------------------------
+function tick(){
+  const r = parsePacket(simulateReading());
+  if (!r) return;
+
+  document.getElementById("vPm").innerHTML   = r.pm25 + '<span class="u"> µg/m³</span>';
+  document.getElementById("vGas").innerHTML  = r.gas.toFixed(0) + '<span class="u"> kΩ</span>';
+  document.getElementById("vTemp").innerHTML = r.temp.toFixed(1) + '<span class="u"> °C</span>';
+  document.getElementById("vHum").innerHTML  = r.hum.toFixed(0) + '<span class="u"> %</span>';
+  document.getElementById("vBat").innerHTML  = r.vbat.toFixed(2) + '<span class="u"> V</span>';
+  document.getElementById("nodeInfo").textContent = `Node ${r.nodeId} · reading #${r.seq} · uptime ${Math.round(r.uptime/60)} min`;
+
+  const cls = classify(r);
+  const pill = document.getElementById("statusPill");
+  pill.className = "status " + cls;
+  pill.textContent = cls.toUpperCase();
+
+  const t = new Date().toLocaleTimeString();
+  chart.data.labels.push(t);
+  chart.data.datasets[0].data.push(r.pm25);
+  chart.data.datasets[1].data.push(r.gas);
+  if (chart.data.labels.length > 30){ chart.data.labels.shift(); chart.data.datasets.forEach(d=>d.data.shift()); }
+  chart.update("none");
+
+  const tb = document.getElementById("tbody");
+  const row = `<tr><td>${t}${(r.flags & 4) ? ' ⚠' : ''}</td><td>${r.pm25}</td><td>${r.pm10}</td><td>${r.gas.toFixed(1)}</td><td>${r.temp.toFixed(1)}</td><td>${r.hum.toFixed(0)}</td><td>${r.vbat.toFixed(2)}</td></tr>`;
+  tb.insertAdjacentHTML("afterbegin", row);
+  while (tb.rows.length > 8) tb.deleteRow(8);
+}
+
+setInterval(tick, 2000);
+tick();
+</script>
+</body>
+</html>
