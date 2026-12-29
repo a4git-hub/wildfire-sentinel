@@ -2,7 +2,7 @@
 
 **A low-cost, open-source sensor network for early wildfire detection in the wildland-urban interface (WUI).**
 
-Wildfire Sentinel is a network of inexpensive, radio-connected sensor nodes designed to be placed in the fire-prone hills that sit right at the edge of neighborhoods — the wildland-urban interface, where many destructive fires begin. Each node watches for the earliest *chemical* signs of combustion (gas and heat) rather than waiting for visible smoke, and reports to a home gateway over long-range LoRa radio. The goal is not to replace existing wildfire tools, but to add an affordable, hyperlocal early-warning layer that works alongside them.
+Wildfire Sentinel is a network of inexpensive, radio-connected sensor nodes designed to be placed in the fire-prone hills that sit right at the edge of neighborhoods, the wildland-urban interface, where many destructive fires begin. Each node watches for the earliest *chemical* signs of combustion (gas and heat) rather than waiting for visible smoke, and reports to a home gateway over long-range LoRa radio. The goal is not to replace existing wildfire tools, but to add an affordable, hyperlocal early-warning layer that works alongside them.
 
 > Status: **active prototype** (first sensor node under construction). This is a high school research and engineering project; it is experimental and not a certified safety device.
 
