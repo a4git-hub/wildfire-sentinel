@@ -1,4 +1,4 @@
-# Build Log — Wildfire Sentinel
+# Build Log: Wildfire Sentinel
  
 A dated record of progress, decisions and problems. Newest entries at the top.
 Dates marked "~" are approximate (reconstructed from notes). This log feeds the methodology write-up and research paper.
